@@ -20,6 +20,10 @@ on:
         description: Run a Redis server on localhost:6379 during the tests
         type: boolean
         default: false
+      prepare:
+        description: Shell commands to run before the tests, for example to create directories the tests expect
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -51,6 +55,9 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: ${{ inputs.go-version }}
+      - name: Prepare
+        if: inputs.prepare != ''
+        run: ${{ inputs.prepare }}
       - name: Vet
         run: go vet ./...
       - name: Test
