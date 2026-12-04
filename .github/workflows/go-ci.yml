@@ -1,0 +1,64 @@
+# Shared CI for Librescoot Go repositories: vet, test and an ARMv7 build.
+#
+# Call it from a repository's own workflow:
+#
+#   jobs:
+#     go:
+#       uses: librescoot/.github/.github/workflows/go-ci.yml@main
+#       with:
+#         redis: true   # only when tests need a server on localhost:6379
+name: Go CI
+
+on:
+  workflow_call:
+    inputs:
+      go-version:
+        description: Go toolchain version
+        type: string
+        default: '1.25.14'
+      redis:
+        description: Run a Redis server on localhost:6379 during the tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: vet, test, ARM build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: go-ci-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    services:
+      redis:
+        # An empty image name skips the service container.
+        image: ${{ inputs.redis && 'redis:7' || '' }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      # Use exactly the toolchain installed below, whatever go.mod asks for.
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ inputs.go-version }}
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./... -count=1
+      - name: Build for ARMv7
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: arm
+          GOARM: '7'
+        run: go build ./...
